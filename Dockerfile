@@ -17,7 +17,7 @@
 # ========================================
 # Stage 1: Build client (Vite + Tailwind)
 # ========================================
-FROM node:20-alpine AS client-build
+FROM node:24-alpine AS client-build
 WORKDIR /app
 COPY app/client/package.json app/client/package-lock.json* ./client/
 RUN --mount=type=cache,target=/root/.npm \
@@ -33,7 +33,7 @@ RUN npm run build
 # ========================================
 # Stage 2a: Server build (needs devDeps)
 # ========================================
-FROM node:20-slim AS server-build
+FROM node:24-slim AS server-build
 WORKDIR /app/server
 # Skip chromium download during npm install - the runner image uses the
 # system chromium so the puppeteer-bundled one is wasted bytes here.
@@ -49,7 +49,7 @@ RUN npm run build
 # ========================================
 # Stage 2b: Server prod deps only (no tsx/typescript/@types)
 # ========================================
-FROM node:20-slim AS server-prod-deps
+FROM node:24-slim AS server-prod-deps
 WORKDIR /app/server
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
@@ -61,7 +61,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # ========================================
 # Stage 3: Production runner
 # ========================================
-FROM node:20-slim AS runner
+FROM node:24-slim AS runner
 WORKDIR /app
 
 # Cache mounts on /var/cache/apt + /var/lib/apt let repeated builds skip
