@@ -6,7 +6,7 @@ import { query } from '../db/client';
 import { getElpisConfig } from '../elpisId';
 import { createUser, revokeElpisSessions, syncProfileFromElpis } from '../db/users';
 import type { UserRole } from '../db/types';
-import { verifyServiceToken } from '../lib/elpisServiceToken';
+import { provisioningClients, requireServiceToken } from '../lib/requireServiceToken';
 import { terminateUserSockets } from '../ws/events';
 
 // ---------------------------------------------------------------------------
@@ -23,38 +23,6 @@ import { terminateUserSockets } from '../ws/events';
 const router = Router();
 
 const VALID_ROLES: UserRole[] = ['admin', 'professor', 'assistant', 'student'];
-
-// Service-token guard. `requireAllowedClient` additionally enforces the optional
-// ELPIS_ID_INTEGRATION_ALLOWED_CLIENTS allowlist on the sensitive write routes.
-function requireServiceToken(opts: { requireAllowedClient?: boolean } = {}) {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    const cfg = getElpisConfig();
-    if (!cfg) return res.status(404).json({ error: 'Not found' });
-
-    const header = req.headers.authorization || '';
-    const [scheme, token] = header.split(' ');
-    if (scheme !== 'Bearer' || !token) {
-      return res.status(401).json({ error: 'Missing bearer service token' });
-    }
-    try {
-      const claims = await verifyServiceToken(token);
-      if (opts.requireAllowedClient && cfg.allowedClients.length > 0) {
-        if (typeof claims.sub !== 'string' || !cfg.allowedClients.includes(claims.sub)) {
-          return res.status(403).json({ error: 'Calling client is not allowed' });
-        }
-      }
-      (req as Request & { serviceClient?: string }).serviceClient =
-        typeof claims.sub === 'string' ? claims.sub : undefined;
-      return next();
-    } catch (e) {
-      req.log?.warn(
-        { err: (e as Error).message },
-        'integration: service token verification failed',
-      );
-      return res.status(401).json({ error: 'Invalid service token' });
-    }
-  };
-}
 
 type LinkRow = { id: string; email: string; role: string; is_active: boolean };
 
@@ -189,7 +157,7 @@ router.post('/events', async (req: Request, res: Response, next: NextFunction) =
 // NOT login - so linking an existing account by email here is intentional.
 router.post(
   '/users',
-  requireServiceToken({ requireAllowedClient: true }),
+  requireServiceToken(provisioningClients),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { elpisId, email, name, role, indexNumber } = req.body || {};
@@ -271,7 +239,7 @@ router.post(
 // otisak account holds it (the local account itself is left intact).
 router.delete(
   '/users/:elpisId/link',
-  requireServiceToken({ requireAllowedClient: true }),
+  requireServiceToken(provisioningClients),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const sub = req.params.elpisId;

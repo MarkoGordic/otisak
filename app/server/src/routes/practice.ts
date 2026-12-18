@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { getSelfServicePracticeExams, createPracticeInstance } from '../db/otisak';
-import { getAssignedSubjectIds } from '../db/auth-helpers';
-import { getSetting } from '../db/settings';
+import { createPracticeInstance } from '../db/otisak';
+import { canPractice, listPracticeTemplates } from '../lib/practiceAccess';
 import { requireAuth } from '../middleware';
 
 const router = Router();
@@ -14,36 +13,12 @@ router.get('/', async (req: Request, res: Response) => {
     const user = req.user!;
     const { subject_id } = req.query;
 
-    // Staff practice like students, but with wider template visibility:
-    // admins see every self-service template, assistants additionally see
-    // the ones on their assigned subjects.
-    let staffScope: { allSubjects?: boolean; subjectIds?: string[] } | undefined;
-    if (user.role === 'admin') {
-      staffScope = { allSubjects: true };
-    } else if (user.role === 'assistant' || user.role === 'professor') {
-      staffScope = { subjectIds: await getAssignedSubjectIds(user.id) };
-    }
-
-    const exams = await getSelfServicePracticeExams(
-      user.id,
+    const { exams, practiceDisabled } = await listPracticeTemplates(
+      user,
       subject_id as string | undefined,
-      staffScope,
     );
-
-    // When practice mode is globally disabled we still expose public
-    // practice exams (the built-in demo, anything an admin chose to leave
-    // public) so the dashboard never goes completely empty. Private
-    // practice exams stay hidden until the toggle is on.
-    if (user.role === 'student') {
-      const practiceEnabled = await getSetting('practice_mode_enabled');
-      if (practiceEnabled === 'false') {
-        const publicOnly = exams.filter((e) => e.is_public);
-        return res.json({
-          exams: publicOnly,
-          practice_disabled: true,
-          public_only: true,
-        });
-      }
+    if (practiceDisabled) {
+      return res.json({ exams, practice_disabled: true, public_only: true });
     }
 
     return res.json({ exams });
@@ -61,6 +36,12 @@ router.post('/start', async (req: Request, res: Response) => {
 
     if (!exam_id) {
       return res.status(400).json({ error: 'exam_id is required' });
+    }
+
+    // Only a template the caller is offered: a practice run hands out every
+    // question with its answers, so any other exam id must not be copied.
+    if (!(await canPractice(user, exam_id))) {
+      return res.status(404).json({ error: 'Practice exam not found' });
     }
 
     const result = await createPracticeInstance(exam_id, user.id, {

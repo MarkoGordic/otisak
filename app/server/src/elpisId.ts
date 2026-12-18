@@ -46,6 +46,9 @@ export type ElpisConfig = {
    *  WRITE endpoints (create/link/unlink). Empty → any valid scope=client token
    *  is accepted (parity with the read-only summary endpoint). */
   allowedClients: string[];
+  /** Caller client_ids that may use /integration/student, i.e. run practice on
+   *  behalf of a student. Empty → nobody may. */
+  studentClients: string[];
   /** HMAC secret for the push-webhook receiver (POST /integration/events).
    *  Empty → the receiver stays 404 (dormant-unless-configured). */
   webhookSecret: string;
@@ -65,10 +68,11 @@ export function getElpisConfig(): ElpisConfig | null {
 
   const scopes = envStr('ELPIS_ID_SCOPES') || 'openid profile email';
   const jwksUrl = envStr('ELPIS_ID_JWKS_URL') || `${issuer}/.well-known/jwks.json`;
-  const allowedClients = envStr('ELPIS_ID_INTEGRATION_ALLOWED_CLIENTS')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const envList = (name: string) =>
+    envStr(name)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
   return {
     issuer,
@@ -80,7 +84,8 @@ export function getElpisConfig(): ElpisConfig | null {
     authorizeUrl: `${issuer}/oauth/authorize`,
     tokenUrl: `${issuer}/oauth/token`,
     userinfoUrl: `${issuer}/oauth/userinfo`,
-    allowedClients,
+    allowedClients: envList('ELPIS_ID_INTEGRATION_ALLOWED_CLIENTS'),
+    studentClients: envList('ELPIS_ID_STUDENT_CLIENTS'),
     webhookSecret: envStr('ELPIS_ID_WEBHOOK_SECRET'),
   };
 }

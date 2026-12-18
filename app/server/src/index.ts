@@ -9,6 +9,7 @@ import authRoutes from './routes/auth';
 import authElpisRoutes from './routes/authElpis';
 import authLdapRoutes from './routes/authLdap';
 import integrationRoutes from './routes/integration';
+import integrationStudentRoutes from './routes/integration-student';
 import adminRoutes from './routes/admin';
 import subjectRoutes from './routes/subjects';
 import examCollectionRoutes from './routes/exam-collection';
@@ -166,6 +167,7 @@ app.use('/api/_log', clientLogRoutes);
 // fallback or the catch-all would serve index.html for these paths. Only mounted
 // when the ELPIS ID feature is configured; every route is service-token guarded.
 if (isElpisConfigured()) {
+  app.use('/integration/student', integrationStudentRoutes);
   app.use('/integration', integrationRoutes);
 }
 
